@@ -1,65 +1,137 @@
-import Image from "next/image";
+"use client";
+
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { SimulationEngine, SimulationParams, SimulationStats } from '../lib/SimulationEngine';
+import { SimulationCanvas } from '../components/SimulationCanvas';
+import { ControlPanel } from '../components/ControlPanel';
+import { StatsPanel } from '../components/StatsPanel';
+import { SpeciesLegend } from '../components/SpeciesLegend';
+import { Genes } from '../lib/Evolution';
 
 export default function Home() {
-  return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    const defaultParams: SimulationParams = {
+        mutationRate: 0.1,
+        foodSpawnRate: 10,
+        worldWidth: 1200,
+        worldHeight: 1200,
+        speciationThreshold: 1.0,
+        seed: 'genesis'
+    };
+
+    const engineRef = useRef<SimulationEngine | null>(null);
+    const [engineReady, setEngineReady] = useState(false);
+
+    const [params, setParams] = useState<SimulationParams>(defaultParams);
+    const [timeScale, setTimeScale] = useState<number>(1);
+    const [paused, setPaused] = useState<boolean>(false);
+    const [showVisionRadius, setShowVisionRadius] = useState<boolean>(false);
+    const [seed, setSeed] = useState<string>('genesis');
+
+    const [stats, setStats] = useState<SimulationStats>({
+        population: 0,
+        speciesCount: 0,
+        extinctionCount: 0,
+        fps: 0
+    });
+    
+    const [history, setHistory] = useState<{time: number, population: number}[]>([]);
+    const [tick, setTick] = useState(0);
+
+    useEffect(() => {
+        engineRef.current = new SimulationEngine(defaultParams);
+        engineRef.current.init(60);
+        setEngineReady(true);
+        
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                setPaused(p => !p);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, []);
+
+    useEffect(() => {
+        if (engineRef.current) {
+            engineRef.current.params = params;
+        }
+    }, [params]);
+
+    const handleReset = useCallback(() => {
+        if (engineRef.current) {
+            engineRef.current.params = { ...params, seed };
+            engineRef.current.init(60);
+            setHistory([]);
+            setStats({ population: 0, speciesCount: 0, extinctionCount: 0, fps: 0 });
+            setTick(0);
+        }
+    }, [params, seed]);
+
+    useEffect(() => {
+        if (engineReady) handleReset();
+    }, [seed]);
+
+    const handleStatsUpdate = useCallback((newStats: SimulationStats) => {
+        setStats(newStats);
+        setTick(t => t + 1);
+        
+        if (paused) return; // Don't update graphs when paused
+
+        setHistory(prev => {
+            const newHistory = [...prev, { time: Date.now(), population: newStats.population }];
+            if (newHistory.length > 100) return newHistory.slice(newHistory.length - 100);
+            return newHistory;
+        });
+    }, [paused]);
+
+    const handleSpawnSpecies = useCallback((genes: Genes) => {
+        if (engineRef.current) {
+            engineRef.current.spawnCustomSpecies(genes);
+        }
+    }, []);
+
+    if (!engineReady) return (
+        <div className="h-screen w-screen flex items-center justify-center bg-[#0a0c10] text-accent-cyan font-mono animate-pulse uppercase tracking-[0.3em] text-xs">
+            Initializing evo-blobs kernel...
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+    );
+
+    return (
+        <div className="h-screen w-screen flex flex-col bg-[#0a0c10] text-foreground font-sans selection:bg-accent-cyan/30 overflow-hidden">
+
+            <div className="flex flex-1 overflow-hidden">
+                <ControlPanel 
+                    params={params}
+                    setParams={setParams}
+                    timeScale={timeScale}
+                    setTimeScale={setTimeScale}
+                    seed={seed}
+                    setSeed={setSeed}
+                    paused={paused}
+                    setPaused={setPaused}
+                    onReset={handleReset}
+                    onSpawnSpecies={handleSpawnSpecies}
+                    showVisionRadius={showVisionRadius}
+                    setShowVisionRadius={setShowVisionRadius}
+                />
+                
+                <div className="relative flex-1 flex flex-col">
+                    <SimulationCanvas 
+                        engineRef={engineRef}
+                        timeScale={timeScale}
+                        paused={paused}
+                        showVisionRadius={showVisionRadius}
+                        onStatsUpdate={handleStatsUpdate}
+                    />
+                    <SpeciesLegend tick={tick} />
+                </div>
+
+                <StatsPanel 
+                    stats={stats}
+                    history={history}
+                />
+            </div>
         </div>
-      </main>
-    </div>
-  );
+    );
 }
